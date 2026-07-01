@@ -28,7 +28,7 @@ operational definition of "max" (ADR-0006).
 
 ## 2. Architecture
 
-```
+```text
 ┌─────────── PC (orchestrator) ───────────────┐        ┌──────── VPS ────────┐
 │                                              │  SSH   │                     │
 │  loadscope run                               │───────▶│  logger.sh (stdin)  │
@@ -135,7 +135,7 @@ failure.
 
 ## 5. Repo structure
 
-```
+```text
 loadscope/
 ├── loadscope              # CLI dispatcher (executable, repo root)
 ├── README.md              # prerequisites, k6 install, CLI usage (2 modes)
@@ -165,7 +165,7 @@ options, sources the config, then delegates to `lib/*.sh`. All logic lives in
 
 ## 6. CLI
 
-```
+```text
 loadscope <command> [options]
 
 Commands:
@@ -246,6 +246,7 @@ a Prometheus + Grafana + node_exporter stack; more aggressive no-trace cleanup
 - Always drop the first `docker stats` sample.
 - "max users" only means anything relative to the `ramp.js` thresholds — surface
   them in the report so the reader knows what the verdict was rendered against.
-- `readlink -f` for CLI resolution (PATH symlink support).
+- Portable symlink-resolution loop for CLI path resolution — **not** `readlink -f`
+  (absent on macOS). Scripts target bash 3.2+ (macOS default).
 - No secrets in the repo: the real `config/target.env` is gitignored; only
   `.example` is committed.
