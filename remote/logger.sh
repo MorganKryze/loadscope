@@ -15,7 +15,7 @@ while true; do
   line="$(docker stats --no-stream --format '{{.CPUPerc}},{{.MemUsage}},{{.MemPerc}}' "$container" 2>/dev/null)" || line=""
   if [ -n "$line" ]; then
     if [ "$first" -eq 1 ]; then
-      first=0   # ponytail: drop the first docker-stats sample — it's noise.
+      first=0   # drop the first docker-stats sample — it's noise.
     else
       echo "$(date +%s),${testid},${line}"
     fi
