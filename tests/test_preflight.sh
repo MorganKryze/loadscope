@@ -15,5 +15,11 @@ if skew_ok 1000 990 1002 2; then echo "FAIL: skew-behind accepted"; fail=1; fi
 # RTT-tolerant: vps == after is fine within max
 if skew_ok 1000 1003 1002 2; then :; else echo "FAIL: after+max boundary rejected"; fail=1; fi
 
+# exact boundaries (catch -ge/-le vs -gt/-lt off-by-one)
+if skew_ok 1000 998 1002 2; then :; else echo "FAIL: exact lower edge rejected"; fail=1; fi
+if skew_ok 1000 997 1002 2; then echo "FAIL: below lower edge accepted"; fail=1; fi
+if skew_ok 1000 1004 1002 2; then :; else echo "FAIL: exact upper edge rejected"; fail=1; fi
+if skew_ok 1000 1005 1002 2; then echo "FAIL: above upper edge accepted"; fail=1; fi
+
 [ "$fail" -eq 0 ] && echo "PASS test_preflight"
 exit "$fail"

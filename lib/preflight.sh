@@ -24,27 +24,37 @@ _check_skew() {
 preflight_main() {
   echo "preflight:"
 
-  command -v k6 >/dev/null 2>&1 \
-    && pf_ok "k6 installed" \
-    || pf_fail "k6 installed" "https://grafana.com/docs/k6/latest/set-up/install-k6/"
+  if command -v k6 >/dev/null 2>&1; then
+    pf_ok "k6 installed"
+  else
+    pf_fail "k6 installed" "https://grafana.com/docs/k6/latest/set-up/install-k6/"
+  fi
 
-  { [ -n "${SSH_TARGET:-}" ] && [ -n "${SERVICE_CONTAINER:-}" ] && [ -n "${TARGET_URL:-}" ]; } \
-    && pf_ok "config complete" \
-    || pf_fail "config complete" "set SSH_TARGET, SERVICE_CONTAINER, TARGET_URL in the config"
+  if [ -n "${SSH_TARGET:-}" ] && [ -n "${SERVICE_CONTAINER:-}" ] && [ -n "${TARGET_URL:-}" ]; then
+    pf_ok "config complete"
+  else
+    pf_fail "config complete" "set SSH_TARGET, SERVICE_CONTAINER, TARGET_URL in the config"
+  fi
 
-  curl -sf -o /dev/null --max-time 5 "$TARGET_URL" \
-    && pf_ok "TARGET_URL reachable ($TARGET_URL)" \
-    || pf_fail "TARGET_URL reachable ($TARGET_URL)" "is the service up and the port exposed to the PC?"
+  if curl -sf -o /dev/null --max-time 5 "$TARGET_URL"; then
+    pf_ok "TARGET_URL reachable ($TARGET_URL)"
+  else
+    pf_fail "TARGET_URL reachable ($TARGET_URL)" "is the service up and the port exposed to the PC?"
+  fi
 
-  ssh -o BatchMode=yes -o ConnectTimeout=5 "$SSH_TARGET" true 2>/dev/null \
-    && pf_ok "SSH reachable ($SSH_TARGET)" \
-    || pf_fail "SSH reachable ($SSH_TARGET)" "key-based SSH must work without a password prompt"
+  if ssh -o BatchMode=yes -o ConnectTimeout=5 "$SSH_TARGET" true 2>/dev/null; then
+    pf_ok "SSH reachable ($SSH_TARGET)"
+  else
+    pf_fail "SSH reachable ($SSH_TARGET)" "key-based SSH must work without a password prompt"
+  fi
 
-  ssh -o BatchMode=yes "$SSH_TARGET" 'command -v docker >/dev/null' 2>/dev/null \
-    && pf_ok "docker on VPS" \
-    || pf_fail "docker on VPS" "install/start Docker on the VPS"
+  if ssh -o BatchMode=yes "$SSH_TARGET" 'command -v docker >/dev/null' 2>/dev/null; then
+    pf_ok "docker on VPS"
+  else
+    pf_fail "docker on VPS" "install/start Docker on the VPS"
+  fi
 
-  if ssh -o BatchMode=yes "$SSH_TARGET" "docker inspect -f '{{.State.Running}}' '$SERVICE_CONTAINER' 2>/dev/null" | grep -q true; then
+  if ssh -o BatchMode=yes "$SSH_TARGET" "docker inspect -f '{{.State.Running}}' '$SERVICE_CONTAINER'" 2>/dev/null | grep -q true; then
     pf_ok "container '$SERVICE_CONTAINER' running"
   else
     pf_fail "container '$SERVICE_CONTAINER' running" "start it, or fix SERVICE_CONTAINER"
