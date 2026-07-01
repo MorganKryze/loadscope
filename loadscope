@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC1090,SC1091
+set -euo pipefail
+
+# Resolve this script's real path, following symlinks (portable: macOS + Linux).
+# ponytail: hand-rolled because macOS has no `readlink -f`.
+src="$0"
+while [ -h "$src" ]; do
+  dir="$(cd -P "$(dirname "$src")" && pwd)"
+  src="$(readlink "$src")"
+  case "$src" in /*) ;; *) src="$dir/$src" ;; esac
+done
+SCRIPT_DIR="$(cd -P "$(dirname "$src")" && pwd)"
+
+CONFIG="$SCRIPT_DIR/config/target.env"
+SCENARIO="$SCRIPT_DIR/scenarios/ramp.js"
+TESTID=""
+
+usage() {
+  cat <<'EOF'
+loadscope <command> [options]
+
+Commands:
+  run         Preflight + remote logger + k6 + merge -> final report
+  preflight   Run only the validators (environment dry-check)
+  report      Regenerate the report from an existing --testid's artifacts
+  help        Show this help
+
+Options:
+  -c, --config <path>    Config file (default: config/target.env)
+  -s, --scenario <path>  k6 scenario (default: scenarios/ramp.js)
+      --testid <id>      Force a testid (default: generated, timestamped)
+EOF
+}
+
+cmd="${1:-help}"
+[ "$#" -gt 0 ] && shift
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -c|--config)   CONFIG="$2"; shift 2 ;;
+    -s|--scenario) SCENARIO="$2"; shift 2 ;;
+    --testid)      TESTID="$2"; shift 2 ;;
+    -h|--help)     usage; exit 0 ;;
+    *) echo "unknown option: $1" >&2; usage >&2; exit 1 ;;
+  esac
+done
+
+case "$cmd" in
+  run|preflight|report)
+    if [ ! -f "$CONFIG" ]; then
+      echo "config not found: $CONFIG" >&2
+      echo "  fix: cp config/target.env.example config/target.env  (then edit)" >&2
+      exit 1
+    fi
+    set -a; . "$CONFIG"; set +a
+    ;;
+esac
+
+export SCRIPT_DIR CONFIG SCENARIO TESTID
+
+case "$cmd" in
+  run)       . "$SCRIPT_DIR/lib/run.sh";       run_main ;;
+  report)    . "$SCRIPT_DIR/lib/run.sh";       report_main ;;
+  preflight) . "$SCRIPT_DIR/lib/preflight.sh"; preflight_main ;;
+  help|-h|--help) usage ;;
+  *) echo "unknown command: $cmd" >&2; usage >&2; exit 1 ;;
+esac
