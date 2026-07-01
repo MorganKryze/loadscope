@@ -54,6 +54,16 @@ class TestMerge(unittest.TestCase):
         th = {"http_req_duration": 500.0, "http_req_failed": 0.01}
         self.assertIsNone(merge.find_breakpoint(buckets, th))
 
+    def test_breakpoint_without_stats(self):
+        buckets = [{"t": 110, "vus": 50, "p95": 900, "err_rate": 1.0,
+                    "cpu": None, "mem": None, "mem_usage": "-"}]
+        th = {"http_req_duration": 500.0, "http_req_failed": 0.01}
+        bp = merge.find_breakpoint(buckets, th)
+        md = merge.render({"testid": "x", "verdict": "fail", "thresholds": {}}, buckets, bp)
+        self.assertIn("unknown", md)
+        self.assertNotIn("CPU-bound", md)
+        self.assertNotIn("RAM-bound", md)
+
     def test_end_to_end_render(self):
         d = tempfile.mkdtemp()
         k6csv = os.path.join(d, "k6.csv")

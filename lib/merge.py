@@ -127,7 +127,7 @@ def _fmt(x, suffix=""):
     return "-" if x is None else f"{x:.2f}{suffix}"
 
 
-def render(summary, buckets, breakpoint, thresholds):
+def render(summary, buckets, breakpoint):
     lines = []
     lines.append(f"# loadscope report — {summary.get('testid', '?')}")
     lines.append("")
@@ -148,12 +148,13 @@ def render(summary, buckets, breakpoint, thresholds):
         )
     lines.append("")
     if breakpoint:
-        cpu = breakpoint["cpu"] or 0
-        mem = breakpoint["mem"] or 0
-        bound = "CPU-bound" if cpu >= mem else "RAM-bound"
-        lines.append(
-            f"## Breakpoint: VUs={breakpoint['vus']} (t={breakpoint['t']})"
-        )
+        cpu = breakpoint["cpu"]
+        mem = breakpoint["mem"]
+        if cpu is None and mem is None:
+            bound = "resource state unknown (no stats sample in this window)"
+        else:
+            bound = "CPU-bound" if (cpu or 0) >= (mem or 0) else "RAM-bound"
+        lines.append(f"## Breakpoint: VUs={breakpoint['vus']} (t={breakpoint['t']})")
         lines.append("")
         lines.append(
             f"First threshold breach at **{breakpoint['vus']} VUs**: "
@@ -173,7 +174,7 @@ def build_report(k6csv, summary_path, statscsv, bucket_s):
     thresholds = parse_thresholds(summary)
     buckets = bucketize(read_k6(k6csv), read_stats(statscsv), bucket_s)
     bp = find_breakpoint(buckets, thresholds)
-    return render(summary, buckets, bp, thresholds)
+    return render(summary, buckets, bp)
 
 
 def main(argv):
