@@ -5,6 +5,12 @@ gen_testid() { echo "${TESTID_PREFIX:-ls}-$(date +%Y%m%d-%H%M%S)"; }
 
 _reports() { echo "$SCRIPT_DIR/reports"; }
 
+run_load_ui() {
+  # shellcheck disable=SC1091
+  . "$SCRIPT_DIR/lib/ui.sh"
+  loadscope_load_ui
+}
+
 _on_fail() {
   local id="$1" pid="$2"
   [ -n "$pid" ] && kill "$pid" 2>/dev/null
@@ -14,10 +20,16 @@ _on_fail() {
   ssh -o BatchMode=yes "$SSH_TARGET" \
     "docker ps; echo '--- inspect ---'; docker inspect '$SERVICE_CONTAINER'" \
     > "$d/vps_state.txt" 2>&1 || true
-  echo "run failed — debug captured in debug/$id/" >&2
+  if command -v error >/dev/null 2>&1; then
+    error "run failed; debug captured in debug/$id/" || true
+  else
+    echo "run failed; debug captured in debug/$id/" >&2
+  fi
 }
 
 run_main() {
+  run_load_ui
+
   # shellcheck disable=SC1091
   . "$SCRIPT_DIR/lib/preflight.sh"
   preflight_main
@@ -33,13 +45,13 @@ run_main() {
   local ssh_pid=""
   trap '_on_fail "$id" "$ssh_pid"' EXIT
 
-  echo "starting remote logger (testid=$id)..."
+  action "starting remote logger (testid=$id)"
   ssh -o BatchMode=yes "$SSH_TARGET" \
     "bash -s -- '$SERVICE_CONTAINER' '${POLL_INTERVAL_S:-1}' '$id'" \
     < "$SCRIPT_DIR/remote/logger.sh" > "$stats" 2> "$lerr" &
   ssh_pid=$!
 
-  echo "running k6..."
+  action "running k6"
   local k6_rc=0
   k6 run \
     -e TARGET_URL="$TARGET_URL" \
@@ -70,21 +82,23 @@ run_main() {
   local bucket=$(( ${POLL_INTERVAL_S:-1} * 5 ))
   if [ "$bucket" -lt 5 ]; then bucket=5; fi
 
-  echo "merging..."
+  action "merging"
   python3 "$SCRIPT_DIR/lib/merge.py" "$k6csv" "$summ" "$stats" "$bucket" \
     > "$r/${id}_report.md"
-  echo "report: reports/${id}_report.md"
+  success "report: reports/${id}_report.md"
 }
 
 report_main() {
+  run_load_ui
+
   local id="${TESTID:-}"
   if [ -z "$id" ]; then
-    echo "report requires --testid <id>" >&2
+    error "report requires --testid <id>" || true
     return 1
   fi
   local r; r="$(_reports)"
   python3 "$SCRIPT_DIR/lib/merge.py" \
     "$r/${id}_k6.csv" "$r/${id}_k6_summary.json" "$r/${id}_stats.csv" "${POLL_INTERVAL_S:-1}" \
     > "$r/${id}_report.md"
-  echo "report: reports/${id}_report.md"
+  success "report: reports/${id}_report.md"
 }

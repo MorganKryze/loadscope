@@ -21,6 +21,7 @@ usage() {
 loadscope <command> [options]
 
 Commands:
+  setup      Create config/target.env interactively
   run         Preflight + remote logger + k6 + merge -> final report
   preflight   Run only the validators (environment dry-check)
   report      Regenerate the report from an existing --testid's artifacts
@@ -63,6 +64,7 @@ case "$cmd" in
   run)       . "$SCRIPT_DIR/lib/run.sh";       run_main ;;
   report)    . "$SCRIPT_DIR/lib/run.sh";       report_main ;;
   preflight) . "$SCRIPT_DIR/lib/preflight.sh"; preflight_main ;;
+  setup)     . "$SCRIPT_DIR/lib/setup.sh";     setup_main ;;
   help|-h|--help) usage ;;
   *) echo "unknown command: $cmd" >&2; usage >&2; exit 1 ;;
 esac

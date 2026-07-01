@@ -1,4 +1,5 @@
 reports/
 debug/
 config/target.env
+.toolbox/
 __pycache__/

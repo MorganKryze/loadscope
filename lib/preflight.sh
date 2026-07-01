@@ -1,8 +1,24 @@
 #!/usr/bin/env bash
 # Sourced by the dispatcher (config already in env). Fail-fast validators.
 
-pf_ok()   { echo "  ok  $1"; }
-pf_fail() { echo "  !!  $1" >&2; [ -n "${2:-}" ] && echo "      fix: $2" >&2; exit 1; }
+pf_ok() {
+  if command -v success >/dev/null 2>&1; then
+    success "$1"
+  else
+    echo "  ok  $1"
+  fi
+}
+
+pf_fail() {
+  if command -v error >/dev/null 2>&1; then
+    error "$1" || true
+    [ -n "${2:-}" ] && hint "fix: $2"
+  else
+    echo "  !!  $1" >&2
+    [ -n "${2:-}" ] && echo "      fix: $2" >&2
+  fi
+  exit 1
+}
 
 # skew_ok <before> <vps> <after> <max> : VPS time must fall within the PC
 # measurement window widened by max on both sides (absorbs SSH round-trip).
@@ -22,7 +38,11 @@ _check_skew() {
 }
 
 preflight_main() {
-  echo "preflight:"
+  # shellcheck disable=SC1091
+  . "$SCRIPT_DIR/lib/ui.sh"
+  loadscope_load_ui
+
+  info "preflight"
 
   if command -v k6 >/dev/null 2>&1; then
     pf_ok "k6 installed"
@@ -61,5 +81,5 @@ preflight_main() {
   fi
 
   _check_skew
-  echo "preflight: all checks passed"
+  success "preflight: all checks passed"
 }

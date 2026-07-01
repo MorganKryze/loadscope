@@ -6,6 +6,7 @@ fail=0
 
 # help works and mentions the subcommands
 out="$("$ROOT/loadscope" help 2>&1)"
+echo "$out" | grep -q "setup" || { echo "FAIL: help missing 'setup'"; fail=1; }
 echo "$out" | grep -q "run" || { echo "FAIL: help missing 'run'"; fail=1; }
 echo "$out" | grep -q "preflight" || { echo "FAIL: help missing 'preflight'"; fail=1; }
 

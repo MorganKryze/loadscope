@@ -10,12 +10,15 @@ See [`docs/SPEC.md`](docs/SPEC.md) and [`docs/decisions/`](docs/decisions/) for 
 ## Prerequisites
 
 **PC:**
+
+- [just](https://github.com/casey/just) (`brew install just` on macOS)
 - [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) (`brew install k6` on macOS)
 - Python 3 (for the report merge — stdlib only, nothing to `pip install`)
 - An SSH client, with **key-based** access to the VPS (no password prompt —
   loadscope uses `BatchMode`)
 
 **VPS:**
+
 - Docker installed and running
 - Your service running in a container
 - SSH access
@@ -25,25 +28,50 @@ See [`docs/SPEC.md`](docs/SPEC.md) and [`docs/decisions/`](docs/decisions/) for 
 ## Setup
 
 ```bash
-git clone <repo> && cd loadscope
-cp config/target.env.example config/target.env
-$EDITOR config/target.env   # set SSH_TARGET, SERVICE_CONTAINER, TARGET_URL, ...
+git clone https://github.com/MorganKryze/loadscope.git && cd loadscope
+just setup
 ```
+
+Optional: install `bash-toolbox` locally for nicer interactive logs:
+
+```bash
+just toolbox
+```
+
+`just setup` asks first for the mandatory values (`SSH_TARGET`,
+`SERVICE_CONTAINER`, `TARGET_URL`), then asks whether to keep the optional values
+at their defaults. It writes `config/target.env` and verifies that the generated
+config loads.
 
 ## Usage
 
 Run from the clone (default, zero install):
 
 ```bash
-./loadscope preflight   # dry-check the environment
-./loadscope run         # full run -> reports/<testid>_report.md
+just preflight   # dry-check the environment
+just run         # full run -> reports/<testid>_report.md
 ```
 
 Regenerate a report from an existing run's artifacts:
 
 ```bash
-./loadscope report --testid ls-20260701-120000
+just report ls-20260701-120000
 ```
+
+## Just Recipes
+
+Run `just` or `just --list` to see the available recipes.
+
+| Recipe        | Command                    | Description                                                                                                                                                               |
+| ------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `default`     | `just`                     | Lists all available recipes.                                                                                                                                              |
+| `setup`       | `just setup`               | Creates `config/target.env` interactively, asks for mandatory values first, offers defaults for optional values, then verifies that the generated env file loads.         |
+| `preflight`   | `just preflight`           | Runs environment validators only: local `k6`, required config, target URL reachability, SSH access, Docker availability, watched container status, and PC/VPS clock skew. |
+| `run`         | `just run`                 | Runs the full workflow: preflight, remote Docker stats logger, k6 ramp, data merge, and final report generation.                                                          |
+| `report`      | `just report <testid>`     | Regenerates `reports/<testid>_report.md` from existing run artifacts. Example: `just report ls-20260701-120000`.                                                          |
+| `test`        | `just test`                | Runs all shell tests and the Python merge unit tests.                                                                                                                     |
+| `toolbox`     | `just toolbox`             | Installs or updates `bash-toolbox` in `.toolbox/bash-toolbox` for nicer interactive logs. `.toolbox/` is gitignored.                                                      |
+| `completions` | `just completions [shell]` | Prints a shell completion script for `just`; defaults to `zsh`. Example: `just completions zsh`.                                                                          |
 
 Optional — put it on your PATH:
 
@@ -56,16 +84,16 @@ loadscope run                                     # now works from anywhere
 
 All settings live in `config/target.env` (gitignored). CLI flags override it:
 
-| Variable | Meaning |
-|----------|---------|
-| `SSH_TARGET` | `user@host` or a `~/.ssh/config` alias |
-| `SERVICE_CONTAINER` | container name/id to watch with `docker stats` |
-| `TARGET_URL` | HTTP URL of the service to load (as seen from the PC) |
-| `TESTID_PREFIX` | prefix for generated testids (default `ls`) |
-| `MAX_VUS` | ramp ceiling |
-| `STAGE_DURATION` | per-stage duration |
-| `CLOCK_SKEW_MAX_S` | tolerated PC↔VPS clock skew |
-| `POLL_INTERVAL_S` | `docker stats` interval (also the report bucket size) |
+| Variable            | Meaning                                               |
+| ------------------- | ----------------------------------------------------- |
+| `SSH_TARGET`        | `user@host` or a `~/.ssh/config` alias                |
+| `SERVICE_CONTAINER` | container name/id to watch with `docker stats`        |
+| `TARGET_URL`        | HTTP URL of the service to load (as seen from the PC) |
+| `TESTID_PREFIX`     | prefix for generated testids (default `ls`)           |
+| `MAX_VUS`           | ramp ceiling                                          |
+| `STAGE_DURATION`    | per-stage duration                                    |
+| `CLOCK_SKEW_MAX_S`  | tolerated PC↔VPS clock skew                           |
+| `POLL_INTERVAL_S`   | `docker stats` interval (also the report bucket size) |
 
 The **thresholds** that define "max users" (p95 latency, error rate) live in
 `scenarios/ramp.js` — the report always states which thresholds it judged against.
@@ -92,4 +120,10 @@ On failure, debug context is captured on the PC in `debug/<id>/`.
 ```bash
 for t in tests/test_*.sh; do bash "$t"; done
 python3 -m unittest tests.test_merge
+```
+
+Or:
+
+```bash
+just test
 ```
