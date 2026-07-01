@@ -61,6 +61,7 @@ All settings live in `config/target.env` (gitignored). CLI flags override it:
 | `SSH_TARGET` | `user@host` or a `~/.ssh/config` alias |
 | `SERVICE_CONTAINER` | container name/id to watch with `docker stats` |
 | `TARGET_URL` | HTTP URL of the service to load (as seen from the PC) |
+| `TESTID_PREFIX` | prefix for generated testids (default `ls`) |
 | `MAX_VUS` | ramp ceiling |
 | `STAGE_DURATION` | per-stage duration |
 | `CLOCK_SKEW_MAX_S` | tolerated PC↔VPS clock skew |
@@ -77,6 +78,7 @@ Each run writes to `reports/` (gitignored):
 - `<id>_k6_summary.json` — thresholds + pass/fail verdict
 - `<id>_stats.csv` — container CPU/RAM over time
 - `<id>_report.md` — the correlated report with the VU breakpoint
+- `<id>_logger.err` — remote logger's stderr (usually empty on a clean run)
 
 On failure, debug context is captured on the PC in `debug/<id>/`.
 
