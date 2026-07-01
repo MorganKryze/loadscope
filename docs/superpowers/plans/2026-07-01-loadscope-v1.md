@@ -634,11 +634,12 @@ K6_METRICS = ("http_req_duration", "http_req_failed", "vus")
 
 
 def percentile(values, p):
-    """Nearest-rank percentile. Returns None for empty input."""
+    """Index-based percentile: s[floor(p/100 * n)], clamped. Returns None for
+    empty input. percentile([10,20,30,40], 50) == 30; percentile([100], 95) == 100."""
     if not values:
         return None
     s = sorted(values)
-    k = max(0, min(len(s) - 1, int(round((p / 100.0) * len(s) + 0.5)) - 1))
+    k = min(len(s) - 1, int((p / 100.0) * len(s)))
     return s[k]
 
 
