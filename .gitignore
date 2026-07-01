@@ -1,3 +1,4 @@
 reports/
 debug/
 config/target.env
+__pycache__/
