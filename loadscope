@@ -3,7 +3,7 @@
 set -euo pipefail
 
 # Resolve this script's real path, following symlinks (portable: macOS + Linux).
-# ponytail: hand-rolled because macOS has no `readlink -f`.
+# hand-rolled because macOS has no `readlink -f`.
 src="$0"
 while [ -h "$src" ]; do
   dir="$(cd -P "$(dirname "$src")" && pwd)"

@@ -40,6 +40,7 @@ run_main() {
   ssh_pid=$!
 
   echo "running k6..."
+  local k6_rc=0
   k6 run \
     -e TARGET_URL="$TARGET_URL" \
     -e MAX_VUS="${MAX_VUS:-200}" \
@@ -48,15 +49,29 @@ run_main() {
     -e SUMMARY_OUT="$summ" \
     --tag testid="$id" \
     --out csv="$k6csv" \
-    "$SCENARIO"
+    "$SCENARIO" || k6_rc=$?
+
+  # k6 exits 99 when a threshold is crossed. For loadscope that IS the result we
+  # want (the breakpoint), not a failure. Only a different non-zero code is a real
+  # k6 error, which we let the EXIT trap capture as debug.
+  if [ "$k6_rc" -ne 0 ] && [ "$k6_rc" -ne 99 ]; then
+    exit "$k6_rc"
+  fi
 
   kill "$ssh_pid" 2>/dev/null || true
   wait "$ssh_pid" 2>/dev/null || true
   ssh_pid=""
   trap - EXIT
 
+  # Report bucket = 5x the stats poll interval (floor 5s), NOT the poll interval
+  # itself: docker stats --no-stream takes ~1-2s per sample and VPS clock skew can
+  # shift samples up to CLOCK_SKEW_MAX_S, so a 1s bucket would leave most windows
+  # with no resource sample. Add a REPORT_BUCKET_S config knob if this needs tuning.
+  local bucket=$(( ${POLL_INTERVAL_S:-1} * 5 ))
+  if [ "$bucket" -lt 5 ]; then bucket=5; fi
+
   echo "merging..."
-  python3 "$SCRIPT_DIR/lib/merge.py" "$k6csv" "$summ" "$stats" "${POLL_INTERVAL_S:-1}" \
+  python3 "$SCRIPT_DIR/lib/merge.py" "$k6csv" "$summ" "$stats" "$bucket" \
     > "$r/${id}_report.md"
   echo "report: reports/${id}_report.md"
 }
