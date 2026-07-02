@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Merge k6 time-series CSV + summary JSON + docker-stats CSV into a Markdown
 report. Pure stdlib (csv, json). See docs/decisions/0006 and 0007."""
+import argparse
 import csv
 import datetime as dt
 import json
@@ -276,23 +277,27 @@ def build_report(k6csv, summary_path, statscsv, bucket_s):
     return render(summary, buckets, bp)
 
 
-def main(argv):
-    if len(argv) >= 2 and argv[1] == "--kpis":
-      if len(argv) < 5:
-          print("usage: merge.py --kpis <k6.csv> <summary.json> <stats.csv> [bucket_s]", file=sys.stderr)
-          return 2
-      bucket_s = int(argv[5]) if len(argv) > 5 else 5
-      summary, buckets, bp = load_inputs(argv[2], argv[3], argv[4], bucket_s)
-      print(render_console_kpis(summary, buckets, bp))
-      return 0
+def main(argv=None):
+    ap = argparse.ArgumentParser(
+        description="Merge k6 CSV + summary JSON + docker-stats CSV into a Markdown report.")
+    ap.add_argument("k6csv")
+    ap.add_argument("summary")
+    ap.add_argument("statscsv")
+    ap.add_argument("bucket_s", nargs="?", type=int, default=5)
+    ap.add_argument("--out", help="write the report to this path instead of stdout")
+    ap.add_argument("--kpis", action="store_true", help="print the console KPI summary to stdout")
+    args = ap.parse_args(argv)
 
-    if len(argv) < 4:
-        print("usage: merge.py <k6.csv> <summary.json> <stats.csv> [bucket_s]", file=sys.stderr)
-        return 2
-    bucket_s = int(argv[4]) if len(argv) > 4 else 5
-    print(build_report(argv[1], argv[2], argv[3], bucket_s))
+    summary, buckets, bp = load_inputs(args.k6csv, args.summary, args.statscsv, args.bucket_s)
+    if args.out:
+        with open(args.out, "w") as f:
+            f.write(render(summary, buckets, bp) + "\n")
+    elif not args.kpis:
+        print(render(summary, buckets, bp))
+    if args.kpis:
+        print(render_console_kpis(summary, buckets, bp))
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(main(sys.argv[1:]))

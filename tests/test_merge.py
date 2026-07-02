@@ -1,8 +1,31 @@
 # tests/test_merge.py — run: python3 -m unittest tests.test_merge  (from repo root)
-import json, os, sys, tempfile, unittest
+import json, os, subprocess, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lib"))
 import merge  # noqa: E402
+
+
+def write_fixtures(d):
+    k6csv = os.path.join(d, "k6.csv")
+    with open(k6csv, "w") as f:
+        f.write("metric_name,timestamp,metric_value,extra_tags\n")
+        f.write("vus,100,10.0,testid=ls-x\n")
+        f.write("http_req_duration,100,200.0,testid=ls-x\n")
+        f.write("http_req_failed,100,0.0,testid=ls-x\n")
+        f.write("vus,110,50.0,testid=ls-x\n")
+        f.write("http_req_duration,110,900.0,testid=ls-x\n")
+        f.write("http_req_failed,110,1.0,testid=ls-x\n")
+    statscsv = os.path.join(d, "stats.csv")
+    with open(statscsv, "w") as f:
+        f.write("epoch,testid,cpu_perc,mem_usage,mem_perc\n")
+        f.write("100,ls-x,20.00%,0.5GiB / 2GiB,30.00%\n")
+        f.write("110,ls-x,95.00%,0.6GiB / 2GiB,35.00%\n")
+    summ = os.path.join(d, "s.json")
+    with open(summ, "w") as f:
+        json.dump({"testid": "ls-x", "verdict": "fail",
+                   "thresholds": {"http_req_duration": {"p(95)<500": {"ok": False}},
+                                  "http_req_failed": {"rate<0.01": {"ok": False}}}}, f)
+    return k6csv, summ, statscsv
 
 
 class TestMerge(unittest.TestCase):
@@ -65,30 +88,25 @@ class TestMerge(unittest.TestCase):
         self.assertNotIn("RAM-bound", md)
 
     def test_end_to_end_render(self):
-        d = tempfile.mkdtemp()
-        k6csv = os.path.join(d, "k6.csv")
-        with open(k6csv, "w") as f:
-            f.write("metric_name,timestamp,metric_value,extra_tags\n")
-            f.write("vus,100,10.0,testid=ls-x\n")
-            f.write("http_req_duration,100,200.0,testid=ls-x\n")
-            f.write("http_req_failed,100,0.0,testid=ls-x\n")
-            f.write("vus,110,50.0,testid=ls-x\n")
-            f.write("http_req_duration,110,900.0,testid=ls-x\n")
-            f.write("http_req_failed,110,1.0,testid=ls-x\n")
-        statscsv = os.path.join(d, "stats.csv")
-        with open(statscsv, "w") as f:
-            f.write("epoch,testid,cpu_perc,mem_usage,mem_perc\n")
-            f.write("100,ls-x,20.00%,0.5GiB / 2GiB,30.00%\n")
-            f.write("110,ls-x,95.00%,0.6GiB / 2GiB,35.00%\n")
-        summ = os.path.join(d, "s.json")
-        with open(summ, "w") as f:
-            json.dump({"testid": "ls-x", "verdict": "fail",
-                       "thresholds": {"http_req_duration": {"p(95)<500": {"ok": False}},
-                                      "http_req_failed": {"rate<0.01": {"ok": False}}}}, f)
+        k6csv, summ, statscsv = write_fixtures(tempfile.mkdtemp())
         md = merge.build_report(k6csv, summ, statscsv, bucket_s=10)
         self.assertIn("ls-x", md)
         self.assertIn("Breakpoint", md)
         self.assertIn("50", md)  # breakpoint VU count appears
+
+    def test_cli_out_and_kpis(self):
+        d = tempfile.mkdtemp()
+        k6csv, summ, statscsv = write_fixtures(d)
+        out_md = os.path.join(d, "report.md")
+        script = os.path.join(os.path.dirname(__file__), "..", "lib", "merge.py")
+        proc = subprocess.run(
+            [sys.executable, script, k6csv, summ, statscsv, "10", "--out", out_md, "--kpis"],
+            capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("KPI summary:", proc.stdout)
+        self.assertNotIn("# loadscope report", proc.stdout)
+        with open(out_md) as f:
+            self.assertIn("# loadscope report — ls-x", f.read())
 
     def test_summarize(self):
         buckets = [

@@ -113,9 +113,8 @@ run_main() {
   action "merging"
   local bucket; bucket="$(report_bucket)"
   python3 "$SCRIPT_DIR/lib/merge.py" "$k6csv" "$summ" "$stats" "$bucket" \
-    > "$r/${id}_report.md"
+    --out "$r/${id}_report.md" --kpis
   success "report: reports/${id}_report.md"
-  python3 "$SCRIPT_DIR/lib/merge.py" --kpis "$k6csv" "$summ" "$stats" "$bucket"
 }
 
 report_main() {
@@ -130,8 +129,6 @@ report_main() {
   local bucket; bucket="$(report_bucket)"
   python3 "$SCRIPT_DIR/lib/merge.py" \
     "$r/${id}_k6.csv" "$r/${id}_k6_summary.json" "$r/${id}_stats.csv" "$bucket" \
-    > "$r/${id}_report.md"
+    --out "$r/${id}_report.md" --kpis
   success "report: reports/${id}_report.md"
-  python3 "$SCRIPT_DIR/lib/merge.py" --kpis \
-    "$r/${id}_k6.csv" "$r/${id}_k6_summary.json" "$r/${id}_stats.csv" "$bucket"
 }
