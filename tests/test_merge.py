@@ -119,6 +119,27 @@ class TestMerge(unittest.TestCase):
         out = merge.render_console_kpis({"testid": "ls-y", "verdict": "pass"}, buckets, None)
         self.assertIn("none observed up to 10 virtual users", out)
 
+    def test_render_content_rules(self):
+        buckets = [{"t": 110, "vus": 50, "p95": 900.0, "err_rate": 1.0,
+                    "cpu": 95.0, "mem": 35.0, "mem_usage": "-"}]
+        summary = {"testid": "ls-x", "verdict": "fail",
+                   "thresholds": {"http_req_duration": {"p(95)<300": {"ok": False}}}}
+        md = merge.render(summary, buckets, buckets[0])
+        # no hardcoded threshold examples that go stale when P95_MS/ERR_RATE change
+        self.assertNotIn("Reading the threshold notation", md)
+        self.assertNotIn("p(95)<500` means", md)
+        # glossary doesn't explain HTTP or k6
+        self.assertNotIn("- **HTTP:**", md)
+        self.assertNotIn("- **k6:**", md)
+        # multi-core CPU caveat sits on the resource-signal line
+        self.assertIn("sums across cores", md)
+        # actual threshold still listed with its label
+        self.assertIn("**HTTP request duration** (`http_req_duration`): `p(95)<300`", md)
+
+    def test_fmt_time_has_timezone(self):
+        out = merge._fmt_time(1751382385)
+        self.assertRegex(out, r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \S+")
+
 
 if __name__ == "__main__":
     unittest.main()
