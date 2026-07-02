@@ -158,6 +158,30 @@ class TestMerge(unittest.TestCase):
         out = merge._fmt_time(1751382385)
         self.assertRegex(out, r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \S+")
 
+    def test_cli_out_only_writes_report_silently(self):
+        d = tempfile.mkdtemp()
+        k6csv, summ, statscsv = write_fixtures(d)
+        out_md = os.path.join(d, "report.md")
+        script = os.path.join(os.path.dirname(__file__), "..", "lib", "merge.py")
+        proc = subprocess.run(
+            [sys.executable, script, k6csv, summ, statscsv, "10", "--out", out_md],
+            capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout, "")
+        with open(out_md) as f:
+            self.assertIn("# loadscope report — ls-x", f.read())
+
+    def test_cli_kpis_only_prints_no_report(self):
+        d = tempfile.mkdtemp()
+        k6csv, summ, statscsv = write_fixtures(d)
+        script = os.path.join(os.path.dirname(__file__), "..", "lib", "merge.py")
+        proc = subprocess.run(
+            [sys.executable, script, k6csv, summ, statscsv, "10", "--kpis"],
+            capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("KPI summary:", proc.stdout)
+        self.assertNotIn("# loadscope report", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
