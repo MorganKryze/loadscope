@@ -19,5 +19,9 @@ out="$("$tmp/ls-link" help 2>&1)"
 echo "$out" | grep -q "run" || { echo "FAIL: symlink invocation broke"; fail=1; }
 rm -rf "$tmp"
 
+# option with a missing value fails with a clean message (not unbound $2)
+out="$("$ROOT/loadscope" run -c 2>&1)" && { echo "FAIL: 'run -c' exited 0"; fail=1; }
+echo "$out" | grep -q "missing value" || { echo "FAIL: no 'missing value' message, got: $out"; fail=1; }
+
 [ "$fail" -eq 0 ] && echo "PASS test_dispatcher"
 exit "$fail"
