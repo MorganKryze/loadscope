@@ -3,7 +3,15 @@
 
 gen_testid() { echo "${TESTID_PREFIX:-ls}-$(date +%Y%m%d-%H%M%S)"; }
 
-_reports() { echo "$SCRIPT_DIR/reports"; }
+# Report bucket = 5x the stats poll interval (floor 5s), NOT the poll interval
+# itself: docker stats --no-stream takes ~1-2s per sample and VPS clock skew can
+# shift samples up to CLOCK_SKEW_MAX_S, so a 1s bucket would leave most windows
+# with no resource sample. Add a REPORT_BUCKET_S config knob if this needs tuning.
+report_bucket() {
+  local b=$(( ${POLL_INTERVAL_S:-1} * 5 ))
+  if [ "$b" -lt 5 ]; then b=5; fi
+  echo "$b"
+}
 
 run_load_ui() {
   # shellcheck disable=SC1091
@@ -16,7 +24,7 @@ _on_fail() {
   [ -n "$pid" ] && kill "$pid" 2>/dev/null
   local d="$SCRIPT_DIR/debug/$id"
   mkdir -p "$d"
-  [ -f "$(_reports)/${id}_logger.err" ] && cp "$(_reports)/${id}_logger.err" "$d/" 2>/dev/null
+  [ -f "$SCRIPT_DIR/reports/${id}_logger.err" ] && cp "$SCRIPT_DIR/reports/${id}_logger.err" "$d/" 2>/dev/null
   ssh -o BatchMode=yes "$SSH_TARGET" \
     "docker ps; echo '--- inspect ---'; docker inspect '$SERVICE_CONTAINER'" \
     > "$d/vps_state.txt" 2>&1 || true
@@ -35,7 +43,7 @@ run_main() {
   preflight_main
 
   local id; id="${TESTID:-$(gen_testid)}"
-  local r; r="$(_reports)"
+  local r="$SCRIPT_DIR/reports"
   mkdir -p "$r"
   local stats="$r/${id}_stats.csv"
   local k6csv="$r/${id}_k6.csv"
@@ -82,14 +90,8 @@ run_main() {
   ssh_pid=""
   trap - EXIT
 
-  # Report bucket = 5x the stats poll interval (floor 5s), NOT the poll interval
-  # itself: docker stats --no-stream takes ~1-2s per sample and VPS clock skew can
-  # shift samples up to CLOCK_SKEW_MAX_S, so a 1s bucket would leave most windows
-  # with no resource sample. Add a REPORT_BUCKET_S config knob if this needs tuning.
-  local bucket=$(( ${POLL_INTERVAL_S:-1} * 5 ))
-  if [ "$bucket" -lt 5 ]; then bucket=5; fi
-
   action "merging"
+  local bucket; bucket="$(report_bucket)"
   python3 "$SCRIPT_DIR/lib/merge.py" "$k6csv" "$summ" "$stats" "$bucket" \
     > "$r/${id}_report.md"
   success "report: reports/${id}_report.md"
@@ -104,11 +106,12 @@ report_main() {
     error "report requires --testid <id>" || true
     return 1
   fi
-  local r; r="$(_reports)"
+  local r="$SCRIPT_DIR/reports"
+  local bucket; bucket="$(report_bucket)"
   python3 "$SCRIPT_DIR/lib/merge.py" \
-    "$r/${id}_k6.csv" "$r/${id}_k6_summary.json" "$r/${id}_stats.csv" "${POLL_INTERVAL_S:-1}" \
+    "$r/${id}_k6.csv" "$r/${id}_k6_summary.json" "$r/${id}_stats.csv" "$bucket" \
     > "$r/${id}_report.md"
   success "report: reports/${id}_report.md"
   python3 "$SCRIPT_DIR/lib/merge.py" --kpis \
-    "$r/${id}_k6.csv" "$r/${id}_k6_summary.json" "$r/${id}_stats.csv" "${POLL_INTERVAL_S:-1}"
+    "$r/${id}_k6.csv" "$r/${id}_k6_summary.json" "$r/${id}_stats.csv" "$bucket"
 }

@@ -9,7 +9,6 @@ loadscope_load_ui() {
   local candidate=""
   for candidate in \
     "${BASH_TOOLBOX_PATH:-}" \
-    "${SCRIPT_DIR:-}/vendor/bash-toolbox/src/prefix.sh" \
     "${SCRIPT_DIR:-}/.toolbox/bash-toolbox/src/prefix.sh" \
     "${SCRIPT_DIR:-}/../bash-toolbox/src/prefix.sh"; do
     if [ -n "$candidate" ] && [ -f "$candidate" ]; then

@@ -15,5 +15,13 @@ echo "$id" | grep -qE '^tp-[0-9]{8}-[0-9]{6}$' || { echo "FAIL: bad testid '$id'
 TESTID=""; export TESTID
 if report_main >/dev/null 2>&1; then echo "FAIL: report_main ran without testid"; fail=1; fi
 
+# report_bucket: 5x poll interval, floor 5, default poll 1
+POLL_INTERVAL_S=1; export POLL_INTERVAL_S
+[ "$(report_bucket)" = "5" ] || { echo "FAIL: bucket floor (got $(report_bucket))"; fail=1; }
+POLL_INTERVAL_S=3
+[ "$(report_bucket)" = "15" ] || { echo "FAIL: bucket 5x (got $(report_bucket))"; fail=1; }
+unset POLL_INTERVAL_S
+[ "$(report_bucket)" = "5" ] || { echo "FAIL: bucket default (got $(report_bucket))"; fail=1; }
+
 [ "$fail" -eq 0 ] && echo "PASS test_run"
 exit "$fail"
