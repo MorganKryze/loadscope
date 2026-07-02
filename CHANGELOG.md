@@ -8,7 +8,7 @@
 - Report: executive summary, timeline/threshold explanations, glossary, timezone-stamped times.
 - Config knobs `STEPS`, `P95_MS`, `ERR_RATE`: documented, and `run` passes them to k6.
 - Readiness gate: `run` aborts if the remote stats logger never connects.
-- CI: shellcheck + full test suite on every push/PR.
+- CI: shellcheck + full test suite on pushes to main and every PR.
 
 ### Fixed
 
