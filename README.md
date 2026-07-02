@@ -87,7 +87,7 @@ All settings live in `config/target.env` (gitignored). CLI flags override it:
 | `MAX_VUS`           | ramp ceiling                                          |
 | `STAGE_DURATION`    | per-stage duration                                    |
 | `CLOCK_SKEW_MAX_S`  | tolerated PC↔VPS clock skew                           |
-| `POLL_INTERVAL_S`   | `docker stats` sampling interval, seconds (the report buckets at 5× this, floor 5s) |
+| `POLL_INTERVAL_S`   | `docker stats` interval; report bucket = 5×, floor 5s |
 | `STEPS`             | number of ramp stages up to `MAX_VUS` (default 5)     |
 | `P95_MS`            | p95 latency threshold in ms (default 500)             |
 | `ERR_RATE`          | error-rate threshold, fraction (default 0.01 = 1%)    |
