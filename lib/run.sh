@@ -8,7 +8,13 @@ gen_testid() { echo "${TESTID_PREFIX:-ls}-$(date +%Y%m%d-%H%M%S)"; }
 # shift samples up to CLOCK_SKEW_MAX_S, so a 1s bucket would leave most windows
 # with no resource sample. Add a REPORT_BUCKET_S config knob if this needs tuning.
 report_bucket() {
-  local b=$(( ${POLL_INTERVAL_S:-1} * 5 ))
+  local poll="${POLL_INTERVAL_S:-1}"
+  case "$poll" in
+    ''|*[!0-9]*)
+      echo "POLL_INTERVAL_S must be a whole number of seconds (got '$poll')" >&2
+      return 1 ;;
+  esac
+  local b=$(( poll * 5 ))
   if [ "$b" -lt 5 ]; then b=5; fi
   echo "$b"
 }
@@ -61,6 +67,9 @@ run_main() {
   local k6log="$r/${id}_k6.log"
   local lerr="$r/${id}_logger.err"
 
+  # Compute the bucket now so a bad POLL_INTERVAL_S fails before any load runs.
+  local bucket; bucket="$(report_bucket)"
+
   local ssh_pid=""
   trap '_on_fail "$id" "$ssh_pid"' EXIT
 
@@ -72,8 +81,9 @@ run_main() {
 
   # Gate: k6 must not start until the logger has streamed its CSV header,
   # otherwise a dead SSH session yields a silently empty stats.csv.
-  if ! wait_for_file "$stats" 50; then
-    error "remote logger produced no output in 10s; see reports/${id}_logger.err" || true
+  local tries=50
+  if ! wait_for_file "$stats" "$tries"; then
+    error "remote logger produced no output in $(( tries / 5 ))s; see reports/${id}_logger.err" || true
     exit 1
   fi
 
@@ -110,8 +120,14 @@ run_main() {
   ssh_pid=""
   trap - EXIT
 
+  # The header gate only proves the logger connected; the container can still
+  # die mid-run and leave a stats file with no samples. Warn instead of
+  # silently rendering dash-only resource columns.
+  if [ "$(wc -l < "$stats")" -le 1 ]; then
+    warning "stats.csv has only its header (no resource samples); see reports/${id}_logger.err"
+  fi
+
   action "merging"
-  local bucket; bucket="$(report_bucket)"
   python3 "$SCRIPT_DIR/lib/merge.py" "$k6csv" "$summ" "$stats" "$bucket" \
     --out "$r/${id}_report.md" --kpis
   success "report: reports/${id}_report.md"

@@ -30,5 +30,18 @@ wait_for_file "$tmp/ready" 1 || { echo "FAIL: wait_for_file on ready file"; fail
 if wait_for_file "$tmp/never" 2; then echo "FAIL: wait_for_file did not time out"; fail=1; fi
 rm -rf "$tmp"
 
+# report_bucket: non-numeric POLL_INTERVAL_S fails with a clear message
+POLL_INTERVAL_S="1s"; export POLL_INTERVAL_S
+if out="$(report_bucket 2>&1)"; then echo "FAIL: report_bucket accepted '1s'"; fail=1; fi
+echo "$out" | grep -q "whole number" || { echo "FAIL: no clear message for non-numeric poll, got: $out"; fail=1; }
+unset POLL_INTERVAL_S
+
+# wait_for_file: a file appearing mid-poll is caught (25 tries = 5s budget vs 0.4s write)
+tmp2="$(mktemp -d)"
+( sleep 0.4; echo hi > "$tmp2/late" ) &
+wait_for_file "$tmp2/late" 25 || { echo "FAIL: wait_for_file missed a late file"; fail=1; }
+wait
+rm -rf "$tmp2"
+
 [ "$fail" -eq 0 ] && echo "PASS test_run"
 exit "$fail"
