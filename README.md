@@ -94,9 +94,13 @@ All settings live in `config/target.env` (gitignored). CLI flags override it:
 | `STAGE_DURATION`    | per-stage duration                                    |
 | `CLOCK_SKEW_MAX_S`  | tolerated PC↔VPS clock skew                           |
 | `POLL_INTERVAL_S`   | `docker stats` interval (also the report bucket size) |
+| `STEPS`             | number of ramp stages up to `MAX_VUS` (default 5)     |
+| `P95_MS`            | p95 latency threshold in ms (default 500)             |
+| `ERR_RATE`          | error-rate threshold, fraction (default 0.01 = 1%)    |
 
-The **thresholds** that define "max users" (p95 latency, error rate) live in
-`scenarios/ramp.js` — the report always states which thresholds it judged against.
+`P95_MS` and `ERR_RATE` **are** the operational definition of "max users": the
+breakpoint is the first time window that crosses either. `scenarios/ramp.js`
+applies them, and the report states which thresholds it judged against.
 
 ## Output
 

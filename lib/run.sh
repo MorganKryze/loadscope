@@ -77,12 +77,15 @@ run_main() {
     exit 1
   fi
 
-  action "running k6 (raw output: reports/${id}_k6.log)"
+  action "running k6: ${STEPS:-5} stages x ${STAGE_DURATION:-30s} (raw output: reports/${id}_k6.log)"
   local k6_rc=0
   k6 run \
     -e TARGET_URL="$TARGET_URL" \
     -e MAX_VUS="${MAX_VUS:-200}" \
     -e STAGE_DURATION="${STAGE_DURATION:-30s}" \
+    -e STEPS="${STEPS:-5}" \
+    -e P95_MS="${P95_MS:-500}" \
+    -e ERR_RATE="${ERR_RATE:-0.01}" \
     -e TESTID="$id" \
     -e SUMMARY_OUT="$summ" \
     --tag testid="$id" \
