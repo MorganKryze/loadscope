@@ -15,6 +15,8 @@
 - `report` regenerated reports with a different time bucket than the original run.
 - `just test` masked failures in all but the last suite.
 - An option given without its value now reports `missing value` instead of an unbound-variable error.
+- A non-numeric `POLL_INTERVAL_S` now fails before any load runs, with a clear message.
+- `run` warns when the stats stream stayed header-only (logger connected, no samples).
 
 ### Changed
 
