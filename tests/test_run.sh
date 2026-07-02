@@ -23,5 +23,12 @@ POLL_INTERVAL_S=3
 unset POLL_INTERVAL_S
 [ "$(report_bucket)" = "5" ] || { echo "FAIL: bucket default (got $(report_bucket))"; fail=1; }
 
+# wait_for_file: returns 0 on a non-empty file, 1 on timeout
+tmp="$(mktemp -d)"
+echo hi > "$tmp/ready"
+wait_for_file "$tmp/ready" 1 || { echo "FAIL: wait_for_file on ready file"; fail=1; }
+if wait_for_file "$tmp/never" 2; then echo "FAIL: wait_for_file did not time out"; fail=1; fi
+rm -rf "$tmp"
+
 [ "$fail" -eq 0 ] && echo "PASS test_run"
 exit "$fail"

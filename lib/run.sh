@@ -13,6 +13,16 @@ report_bucket() {
   echo "$b"
 }
 
+# wait_for_file <path> <tries> : poll every 0.2s until <path> is non-empty.
+wait_for_file() {
+  local f="$1" tries="$2" i=0
+  until [ -s "$f" ]; do
+    i=$((i + 1))
+    if [ "$i" -gt "$tries" ]; then return 1; fi
+    sleep 0.2
+  done
+}
+
 run_load_ui() {
   # shellcheck disable=SC1091
   . "$SCRIPT_DIR/lib/ui.sh"
@@ -59,6 +69,13 @@ run_main() {
     "bash -s -- '$SERVICE_CONTAINER' '${POLL_INTERVAL_S:-1}' '$id'" \
     < "$SCRIPT_DIR/remote/logger.sh" > "$stats" 2> "$lerr" &
   ssh_pid=$!
+
+  # Gate: k6 must not start until the logger has streamed its CSV header,
+  # otherwise a dead SSH session yields a silently empty stats.csv.
+  if ! wait_for_file "$stats" 50; then
+    error "remote logger produced no output in 10s; see reports/${id}_logger.err" || true
+    exit 1
+  fi
 
   action "running k6 (raw output: reports/${id}_k6.log)"
   local k6_rc=0
