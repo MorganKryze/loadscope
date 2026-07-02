@@ -1,5 +1,8 @@
 # loadscope
 
+[![CI](https://github.com/MorganKryze/loadscope/actions/workflows/ci.yml/badge.svg)](https://github.com/MorganKryze/loadscope/actions/workflows/ci.yml)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+
 Measure how many concurrent users a Dockerized service on a VPS sustains before
 it crosses your quality thresholds, and track its CPU/RAM during the ramp — from
 the correlated report you get at the end of every run.
