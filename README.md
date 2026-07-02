@@ -103,10 +103,16 @@ The **thresholds** that define "max users" (p95 latency, error rate) live in
 Each run writes to `reports/` (gitignored):
 
 - `<id>_k6.csv` — k6 time series (latency, errors, VUs)
+- `<id>_k6.log` — raw k6 terminal output, kept out of the normal console flow
 - `<id>_k6_summary.json` — thresholds + pass/fail verdict
 - `<id>_stats.csv` — container CPU/RAM over time
-- `<id>_report.md` — the correlated report with the VU breakpoint
+- `<id>_report.md` — the human-readable correlated report with KPI summary,
+  threshold explanations, timeline, glossary, and VU breakpoint
 - `<id>_logger.err` — remote logger's stderr (usually empty on a clean run)
+
+When `just run` finishes, it also prints the key KPIs directly in the terminal:
+test id, verdict, peak virtual users, breakpoint, worst p95 latency, worst error
+rate, peak CPU, and peak memory.
 
 On failure, debug context is captured on the PC in `debug/<id>/`.
 

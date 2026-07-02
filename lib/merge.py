@@ -2,6 +2,7 @@
 """Merge k6 time-series CSV + summary JSON + docker-stats CSV into a Markdown
 report. Pure stdlib (csv, json). See docs/decisions/0006 and 0007."""
 import csv
+import datetime as dt
 import json
 import re
 import sys
@@ -127,24 +128,114 @@ def _fmt(x, suffix=""):
     return "-" if x is None else f"{x:.2f}{suffix}"
 
 
+def _fmt_pct(rate):
+    return "-" if rate is None else f"{rate * 100:.2f}%"
+
+
+def _fmt_time(epoch):
+    return dt.datetime.fromtimestamp(epoch).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _threshold_status(ok):
+    return "OK" if ok else "BREACHED"
+
+
+def _metric_label(metric):
+    labels = {
+        "http_req_duration": "HTTP request duration",
+        "http_req_failed": "HTTP request failure rate",
+    }
+    return labels.get(metric, metric)
+
+
+def summarize(summary, buckets, breakpoint):
+    last = buckets[-1] if buckets else None
+    peak = max((b["vus"] for b in buckets), default=0)
+    max_p95 = max((b["p95"] for b in buckets if b["p95"] is not None), default=None)
+    max_err = max((b["err_rate"] for b in buckets if b["err_rate"] is not None), default=None)
+    max_cpu = max((b["cpu"] for b in buckets if b["cpu"] is not None), default=None)
+    max_mem = max((b["mem"] for b in buckets if b["mem"] is not None), default=None)
+    return {
+        "testid": summary.get("testid", "?"),
+        "verdict": summary.get("verdict", "?"),
+        "peak_vus": peak,
+        "last_vus": last["vus"] if last else 0,
+        "max_p95": max_p95,
+        "max_err": max_err,
+        "max_cpu": max_cpu,
+        "max_mem": max_mem,
+        "breakpoint": breakpoint,
+    }
+
+
+def render_console_kpis(summary, buckets, breakpoint):
+    s = summarize(summary, buckets, breakpoint)
+    lines = ["KPI summary:"]
+    lines.append(f"- test id: {s['testid']}")
+    lines.append(f"- verdict: {s['verdict']}")
+    lines.append(f"- peak load: {s['peak_vus']} virtual users")
+    if breakpoint:
+        lines.append(
+            f"- breakpoint: {breakpoint['vus']} virtual users at {_fmt_time(breakpoint['t'])} "
+            f"(p95 {_fmt(breakpoint['p95'], ' ms')}, errors {_fmt_pct(breakpoint['err_rate'])})"
+        )
+    else:
+        lines.append(f"- breakpoint: none observed up to {s['peak_vus']} virtual users")
+    lines.append(f"- worst p95 latency: {_fmt(s['max_p95'], ' ms')}")
+    lines.append(f"- worst error rate: {_fmt_pct(s['max_err'])}")
+    lines.append(f"- peak CPU: {_fmt(s['max_cpu'], '%')}")
+    lines.append(f"- peak memory: {_fmt(s['max_mem'], '%')}")
+    return "\n".join(lines)
+
+
 def render(summary, buckets, breakpoint):
+    s = summarize(summary, buckets, breakpoint)
     lines = []
     lines.append(f"# loadscope report — {summary.get('testid', '?')}")
     lines.append("")
-    lines.append(f"**Verdict:** {summary.get('verdict', '?')}")
+    lines.append("## Executive Summary")
     lines.append("")
-    lines.append("**Thresholds judged against:**")
+    lines.append(f"- **Verdict:** {summary.get('verdict', '?')}")
+    lines.append(f"- **Peak load tested:** {s['peak_vus']} virtual users")
+    if breakpoint:
+        lines.append(
+            f"- **Breakpoint:** first quality threshold breach at **{breakpoint['vus']} virtual users** "
+            f"around **{_fmt_time(breakpoint['t'])}**."
+        )
+        lines.append(
+            f"- **At breakpoint:** p95 latency {_fmt(breakpoint['p95'], ' ms')}, "
+            f"error rate {_fmt_pct(breakpoint['err_rate'])}, CPU {_fmt(breakpoint['cpu'], '%')}, "
+            f"memory {_fmt(breakpoint['mem'], '%')}."
+        )
+    else:
+        lines.append(f"- **Breakpoint:** none observed up to {s['peak_vus']} virtual users.")
+    lines.append(f"- **Worst p95 latency observed:** {_fmt(s['max_p95'], ' ms')}")
+    lines.append(f"- **Worst error rate observed:** {_fmt_pct(s['max_err'])}")
+    lines.append(f"- **Peak CPU observed:** {_fmt(s['max_cpu'], '%')}")
+    lines.append(f"- **Peak memory observed:** {_fmt(s['max_mem'], '%')}")
+    lines.append("")
+    lines.append("## Thresholds")
+    lines.append("")
+    lines.append("These are the quality limits used to decide whether the service still behaves acceptably.")
     for metric, sources in summary.get("thresholds", {}).items():
         for src, res in sources.items():
-            mark = "ok" if res.get("ok") else "FAIL"
-            lines.append(f"- `{metric}` {src} — {mark}")
+            lines.append(f"- **{_metric_label(metric)}** (`{metric}`): `{src}` — {_threshold_status(res.get('ok'))}")
     lines.append("")
-    lines.append("| time | VUs | p95 (ms) | err rate | CPU % | MEM % | MEM used |")
-    lines.append("|------|-----|----------|----------|-------|-------|----------|")
+    lines.append("Reading the threshold notation:")
+    lines.append("- `p(95)<500` means the p95 latency must stay below 500 milliseconds.")
+    lines.append("- `rate<0.01` means fewer than 1% of requests may fail.")
+    lines.append("- `BREACHED` means the limit was crossed at least once during the run.")
+    lines.append("")
+    lines.append("## Timeline")
+    lines.append("")
+    lines.append("Each row is one time window from the load test, matched with the nearest Docker stats sample.")
+    lines.append("")
+    lines.append("| Time | Virtual users | p95 latency | Error rate | CPU | Memory | Memory used |")
+    lines.append("| ---- | ------------- | ----------- | ---------- | --- | ------ | ----------- |")
     for b in buckets:
         lines.append(
-            f"| {b['t']} | {b['vus']} | {_fmt(b['p95'])} | "
-            f"{_fmt(b['err_rate'])} | {_fmt(b['cpu'])} | {_fmt(b['mem'])} | {b['mem_usage']} |"
+            f"| {_fmt_time(b['t'])} | {b['vus']} | {_fmt(b['p95'], ' ms')} | "
+            f"{_fmt_pct(b['err_rate'])} | {_fmt(b['cpu'], '%')} | {_fmt(b['mem'], '%')} | {b['mem_usage']} |"
         )
     lines.append("")
     if breakpoint:
@@ -153,31 +244,61 @@ def render(summary, buckets, breakpoint):
         if cpu is None and mem is None:
             bound = "resource state unknown (no stats sample in this window)"
         else:
-            bound = "CPU-bound" if (cpu or 0) >= (mem or 0) else "RAM-bound"
-        lines.append(f"## Breakpoint: VUs={breakpoint['vus']} (t={breakpoint['t']})")
+            bound = "CPU pressure higher than memory pressure" if (cpu or 0) >= (mem or 0) else "memory pressure higher than CPU pressure"
+        lines.append(f"## Breakpoint")
         lines.append("")
         lines.append(
-            f"First threshold breach at **{breakpoint['vus']} VUs**: "
-            f"p95={_fmt(breakpoint['p95'])}ms, err={_fmt(breakpoint['err_rate'])} — "
-            f"CPU {_fmt(cpu, '%')}, MEM {_fmt(mem, '%')} → **{bound}**."
+            f"The first threshold breach happened at **{breakpoint['vus']} virtual users** "
+            f"around **{_fmt_time(breakpoint['t'])}**. At that point, the p95 latency was "
+            f"**{_fmt(breakpoint['p95'], ' ms')}**, the request error rate was "
+            f"**{_fmt_pct(breakpoint['err_rate'])}**, CPU usage was **{_fmt(cpu, '%')}**, "
+            f"and memory usage was **{_fmt(mem, '%')}**. Resource signal: **{bound}**."
         )
     else:
         last = buckets[-1]["vus"] if buckets else 0
-        lines.append(f"## No breakpoint — thresholds held up to {last} VUs.")
+        lines.append(f"## No Breakpoint")
+        lines.append("")
+        lines.append(f"No quality threshold was breached. The service held up to **{last} virtual users**.")
+    lines.append("")
+    lines.append("## Glossary")
+    lines.append("")
+    lines.append("- **Virtual users:** simulated concurrent users generated by k6.")
+    lines.append("- **k6:** load-generation tool used by loadscope to simulate traffic.")
+    lines.append("- **HTTP:** protocol used by web requests; the report measures HTTP request latency and failures.")
+    lines.append("- **p95 latency:** 95th percentile request duration. 95% of requests were faster than this value; lower is better.")
+    lines.append("- **Error rate:** percentage of HTTP requests that failed; lower is better.")
+    lines.append("- **CPU:** container CPU usage reported by Docker. It can exceed 100% on multi-core hosts.")
+    lines.append("- **Memory:** percentage of the container memory limit currently used.")
+    lines.append("- **Memory used:** raw Docker memory usage and limit.")
+    lines.append("- **Breakpoint:** first time window where latency or error rate crossed a configured quality threshold.")
     lines.append("")
     return "\n".join(lines)
 
 
-def build_report(k6csv, summary_path, statscsv, bucket_s):
+def load_inputs(k6csv, summary_path, statscsv, bucket_s):
     with open(summary_path) as f:
         summary = json.load(f)
     thresholds = parse_thresholds(summary)
     buckets = bucketize(read_k6(k6csv), read_stats(statscsv), bucket_s)
     bp = find_breakpoint(buckets, thresholds)
+    return summary, buckets, bp
+
+
+def build_report(k6csv, summary_path, statscsv, bucket_s):
+    summary, buckets, bp = load_inputs(k6csv, summary_path, statscsv, bucket_s)
     return render(summary, buckets, bp)
 
 
 def main(argv):
+    if len(argv) >= 2 and argv[1] == "--kpis":
+      if len(argv) < 5:
+          print("usage: merge.py --kpis <k6.csv> <summary.json> <stats.csv> [bucket_s]", file=sys.stderr)
+          return 2
+      bucket_s = int(argv[5]) if len(argv) > 5 else 5
+      summary, buckets, bp = load_inputs(argv[2], argv[3], argv[4], bucket_s)
+      print(render_console_kpis(summary, buckets, bp))
+      return 0
+
     if len(argv) < 4:
         print("usage: merge.py <k6.csv> <summary.json> <stats.csv> [bucket_s]", file=sys.stderr)
         return 2

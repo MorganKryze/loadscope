@@ -40,6 +40,7 @@ run_main() {
   local stats="$r/${id}_stats.csv"
   local k6csv="$r/${id}_k6.csv"
   local summ="$r/${id}_k6_summary.json"
+  local k6log="$r/${id}_k6.log"
   local lerr="$r/${id}_logger.err"
 
   local ssh_pid=""
@@ -51,7 +52,7 @@ run_main() {
     < "$SCRIPT_DIR/remote/logger.sh" > "$stats" 2> "$lerr" &
   ssh_pid=$!
 
-  action "running k6"
+  action "running k6 (raw output: reports/${id}_k6.log)"
   local k6_rc=0
   k6 run \
     -e TARGET_URL="$TARGET_URL" \
@@ -61,13 +62,19 @@ run_main() {
     -e SUMMARY_OUT="$summ" \
     --tag testid="$id" \
     --out csv="$k6csv" \
-    "$SCENARIO" || k6_rc=$?
+    "$SCENARIO" > "$k6log" 2>&1 || k6_rc=$?
 
   # k6 exits 99 when a threshold is crossed. For loadscope that IS the result we
   # want (the breakpoint), not a failure. Only a different non-zero code is a real
   # k6 error, which we let the EXIT trap capture as debug.
   if [ "$k6_rc" -ne 0 ] && [ "$k6_rc" -ne 99 ]; then
+    error "k6 failed; see reports/${id}_k6.log" || true
     exit "$k6_rc"
+  fi
+  if [ "$k6_rc" -eq 99 ]; then
+    warning "quality threshold reached; generating breakpoint report"
+  else
+    success "k6 completed within thresholds"
   fi
 
   kill "$ssh_pid" 2>/dev/null || true
@@ -86,6 +93,7 @@ run_main() {
   python3 "$SCRIPT_DIR/lib/merge.py" "$k6csv" "$summ" "$stats" "$bucket" \
     > "$r/${id}_report.md"
   success "report: reports/${id}_report.md"
+  python3 "$SCRIPT_DIR/lib/merge.py" --kpis "$k6csv" "$summ" "$stats" "$bucket"
 }
 
 report_main() {
@@ -101,4 +109,6 @@ report_main() {
     "$r/${id}_k6.csv" "$r/${id}_k6_summary.json" "$r/${id}_stats.csv" "${POLL_INTERVAL_S:-1}" \
     > "$r/${id}_report.md"
   success "report: reports/${id}_report.md"
+  python3 "$SCRIPT_DIR/lib/merge.py" --kpis \
+    "$r/${id}_k6.csv" "$r/${id}_k6_summary.json" "$r/${id}_stats.csv" "${POLL_INTERVAL_S:-1}"
 }
