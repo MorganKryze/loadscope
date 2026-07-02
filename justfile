@@ -21,7 +21,7 @@ report testid:
 
 # Run the test suite.
 test:
-    for t in tests/test_*.sh; do bash "$t"; done
+    for t in tests/test_*.sh; do bash "$t" || exit 1; done
     python3 -m unittest tests.test_merge
 
 # Install bash-toolbox locally for prettier interactive logs.

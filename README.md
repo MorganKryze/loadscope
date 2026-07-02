@@ -124,7 +124,7 @@ On failure, debug context is captured on the PC in `debug/<id>/`.
 ## Running the tests
 
 ```bash
-for t in tests/test_*.sh; do bash "$t"; done
+for t in tests/test_*.sh; do bash "$t" || exit 1; done
 python3 -m unittest tests.test_merge
 ```
 
