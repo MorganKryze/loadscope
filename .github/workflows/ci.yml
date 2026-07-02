@@ -11,9 +11,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # SC1090: non-constant source; SC2153: vars come from the sourced config;
-      # SC2329: ui.sh fallbacks are invoked after sourcing. All false positives here.
+      # SC2317/SC2329: ui.sh fallback functions look unreachable/uninvoked but run
+      # after sourcing (the code differs across shellcheck versions). All false positives.
       - name: shellcheck
-        run: shellcheck -e SC1090,SC2153,SC2329 loadscope lib/*.sh remote/logger.sh tests/*.sh
+        run: shellcheck -e SC1090,SC2153,SC2317,SC2329 loadscope lib/*.sh remote/logger.sh tests/*.sh
       - name: shell tests
         run: for t in tests/test_*.sh; do bash "$t" || exit 1; done
       - name: python tests
