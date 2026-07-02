@@ -3,3 +3,5 @@ debug/
 config/target.env
 .toolbox/
 __pycache__/
+docs/superpowers/
+.superpowers/
