@@ -90,6 +90,35 @@ class TestMerge(unittest.TestCase):
         self.assertIn("Breakpoint", md)
         self.assertIn("50", md)  # breakpoint VU count appears
 
+    def test_summarize(self):
+        buckets = [
+            {"t": 100, "vus": 10, "p95": 200.0, "err_rate": 0.0, "cpu": 20.0, "mem": 30.0, "mem_usage": "-"},
+            {"t": 110, "vus": 50, "p95": 900.0, "err_rate": 0.02, "cpu": 95.0, "mem": 35.0, "mem_usage": "-"},
+        ]
+        s = merge.summarize({"testid": "ls-x", "verdict": "fail"}, buckets)
+        self.assertEqual(s["peak_vus"], 50)
+        self.assertEqual(s["max_p95"], 900.0)
+        self.assertAlmostEqual(s["max_err"], 0.02)
+        self.assertEqual(s["max_cpu"], 95.0)
+        self.assertEqual(s["max_mem"], 35.0)
+        self.assertNotIn("last_vus", s)
+        self.assertNotIn("breakpoint", s)
+
+    def test_console_kpis(self):
+        buckets = [
+            {"t": 100, "vus": 10, "p95": 200.0, "err_rate": 0.0, "cpu": 20.0, "mem": 30.0, "mem_usage": "-"},
+            {"t": 110, "vus": 50, "p95": 900.0, "err_rate": 0.02, "cpu": 95.0, "mem": 35.0, "mem_usage": "-"},
+        ]
+        out = merge.render_console_kpis({"testid": "ls-x", "verdict": "fail"}, buckets, buckets[1])
+        self.assertIn("ls-x", out)
+        self.assertIn("breakpoint: 50 virtual users", out)
+        self.assertIn("2.00%", out)  # worst error rate
+
+    def test_console_kpis_no_breakpoint(self):
+        buckets = [{"t": 100, "vus": 10, "p95": 100.0, "err_rate": 0.0, "cpu": 5.0, "mem": 5.0, "mem_usage": "-"}]
+        out = merge.render_console_kpis({"testid": "ls-y", "verdict": "pass"}, buckets, None)
+        self.assertIn("none observed up to 10 virtual users", out)
+
 
 if __name__ == "__main__":
     unittest.main()

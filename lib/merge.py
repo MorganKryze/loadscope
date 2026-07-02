@@ -148,8 +148,7 @@ def _metric_label(metric):
     return labels.get(metric, metric)
 
 
-def summarize(summary, buckets, breakpoint):
-    last = buckets[-1] if buckets else None
+def summarize(summary, buckets):
     peak = max((b["vus"] for b in buckets), default=0)
     max_p95 = max((b["p95"] for b in buckets if b["p95"] is not None), default=None)
     max_err = max((b["err_rate"] for b in buckets if b["err_rate"] is not None), default=None)
@@ -159,17 +158,15 @@ def summarize(summary, buckets, breakpoint):
         "testid": summary.get("testid", "?"),
         "verdict": summary.get("verdict", "?"),
         "peak_vus": peak,
-        "last_vus": last["vus"] if last else 0,
         "max_p95": max_p95,
         "max_err": max_err,
         "max_cpu": max_cpu,
         "max_mem": max_mem,
-        "breakpoint": breakpoint,
     }
 
 
 def render_console_kpis(summary, buckets, breakpoint):
-    s = summarize(summary, buckets, breakpoint)
+    s = summarize(summary, buckets)
     lines = ["KPI summary:"]
     lines.append(f"- test id: {s['testid']}")
     lines.append(f"- verdict: {s['verdict']}")
@@ -189,7 +186,7 @@ def render_console_kpis(summary, buckets, breakpoint):
 
 
 def render(summary, buckets, breakpoint):
-    s = summarize(summary, buckets, breakpoint)
+    s = summarize(summary, buckets)
     lines = []
     lines.append(f"# loadscope report — {summary.get('testid', '?')}")
     lines.append("")
