@@ -60,18 +60,9 @@ just report ls-20260701-120000
 
 ## Just Recipes
 
-Run `just` or `just --list` to see the available recipes.
-
-| Recipe        | Command                    | Description                                                                                                                                                               |
-| ------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `default`     | `just`                     | Lists all available recipes.                                                                                                                                              |
-| `setup`       | `just setup`               | Creates `config/target.env` interactively, asks for mandatory values first, offers defaults for optional values, then verifies that the generated env file loads.         |
-| `preflight`   | `just preflight`           | Runs environment validators only: local `k6`, required config, target URL reachability, SSH access, Docker availability, watched container status, and PC/VPS clock skew. |
-| `run`         | `just run`                 | Runs the full workflow: preflight, remote Docker stats logger, k6 ramp, data merge, and final report generation.                                                          |
-| `report`      | `just report <testid>`     | Regenerates `reports/<testid>_report.md` from existing run artifacts. Example: `just report ls-20260701-120000`.                                                          |
-| `test`        | `just test`                | Runs all shell tests and the Python merge unit tests.                                                                                                                     |
-| `toolbox`     | `just toolbox`             | Installs or updates `bash-toolbox` in `.toolbox/bash-toolbox` for nicer interactive logs. `.toolbox/` is gitignored.                                                      |
-| `completions` | `just completions [shell]` | Prints a shell completion script for `just`; defaults to `zsh`. Example: `just completions zsh`.                                                                          |
+Run `just` (or `just --list`) for the full recipe list with descriptions; the
+`justfile` is the source of truth. The main ones: `setup`, `preflight`, `run`,
+`report <testid>`, `test`.
 
 Optional — put it on your PATH:
 
@@ -93,7 +84,7 @@ All settings live in `config/target.env` (gitignored). CLI flags override it:
 | `MAX_VUS`           | ramp ceiling                                          |
 | `STAGE_DURATION`    | per-stage duration                                    |
 | `CLOCK_SKEW_MAX_S`  | tolerated PC↔VPS clock skew                           |
-| `POLL_INTERVAL_S`   | `docker stats` interval (also the report bucket size) |
+| `POLL_INTERVAL_S`   | `docker stats` sampling interval, seconds (the report buckets at 5× this, floor 5s) |
 | `STEPS`             | number of ramp stages up to `MAX_VUS` (default 5)     |
 | `P95_MS`            | p95 latency threshold in ms (default 500)             |
 | `ERR_RATE`          | error-rate threshold, fraction (default 0.01 = 1%)    |
@@ -120,6 +111,31 @@ rate, peak CPU, and peak memory.
 
 On failure, debug context is captured on the PC in `debug/<id>/`.
 
+## Example
+
+The end of a real run, in the terminal:
+
+```text
+KPI summary:
+- test id: ls-20260701-174508
+- verdict: fail
+- peak load: 191 virtual users
+- breakpoint: 105 virtual users at 2026-07-01 17:46:25 CEST (p95 865.12 ms, errors 0.00%)
+- worst p95 latency: 7450.05 ms
+- worst error rate: 0.00%
+- peak CPU: 10.27%
+- peak memory: 2.06%
+```
+
+And the timeline from the matching `reports/<id>_report.md`, around the breakpoint:
+
+| Time | Virtual users | p95 latency | Error rate | CPU | Memory | Memory used |
+| ---- | ------------- | ----------- | ---------- | --- | ------ | ----------- |
+| 2026-07-01 17:46:15 CEST | 91 | 461.44 ms | 0.00% | 4.19% | 1.96% | 5.012MiB / 256MiB |
+| 2026-07-01 17:46:20 CEST | 98 | 285.44 ms | 0.00% | 4.30% | 1.97% | 5.055MiB / 256MiB |
+| 2026-07-01 17:46:25 CEST | 105 | **865.12 ms** | 0.00% | 2.51% | 1.98% | 5.055MiB / 256MiB |
+| 2026-07-01 17:46:30 CEST | 111 | **7239.75 ms** | 0.00% | 1.38% | 2.02% | 5.305MiB / 256MiB |
+
 ## Notes
 
 - `docker stats` CPU% can exceed 100% (multi-core) — that's expected.
@@ -137,3 +153,7 @@ Or:
 ```bash
 just test
 ```
+
+## License
+
+[GPL-3.0](LICENSE).
