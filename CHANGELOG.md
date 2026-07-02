@@ -1,0 +1,26 @@
+# Changelog
+
+## [1.1.0] - 2026-07-02
+
+### Added
+
+- `run` and `report` print a console KPI summary.
+- Report: executive summary, timeline/threshold explanations, glossary, timezone-stamped times.
+- Config knobs `STEPS`, `P95_MS`, `ERR_RATE`: documented, and `run` passes them to k6.
+- Readiness gate: `run` aborts if the remote stats logger never connects.
+- CI: shellcheck + full test suite on every push/PR.
+
+### Fixed
+
+- `report` regenerated reports with a different time bucket than the original run.
+- `just test` masked failures in all but the last suite.
+- An option given without its value now reports `missing value` instead of an unbound-variable error.
+
+### Changed
+
+- Raw k6 output goes to `reports/<id>_k6.log`; the console shows loadscope's own progress and KPIs.
+
+## [1.0.0] - 2026-07-01
+
+Initial release: `run` / `preflight` / `report` / `setup` CLI, streamed
+`docker stats` logger over SSH, k6 ramp scenario, correlated Markdown report.
